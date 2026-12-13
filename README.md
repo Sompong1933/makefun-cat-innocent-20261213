@@ -1,30 +1,37 @@
-# One Image: The Cat Is Innocent
+# The Cat Has No Comment
 
-[![make.fun · u-ikancesi-one-image-the-cat-is-innocent-12088b7c](https://make.fun/badge/u-ikancesi-one-image-the-cat-is-innocent-12088b7c.svg)](https://make.fun/bounty/u-ikancesi-one-image-the-cat-is-innocent-12088b7c?utm_source=github&utm_medium=readme&utm_campaign=u-ikancesi-one-image-the-cat-is-innocent-12088b7c)
-[![rank](https://make.fun/badge/u-ikancesi-one-image-the-cat-is-innocent-12088b7c/Sompong1933/makefun-cat-innocent-20261213/rank.svg)](https://make.fun/bounty/u-ikancesi-one-image-the-cat-is-innocent-12088b7c/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=u-ikancesi-one-image-the-cat-is-innocent-12088b7c)
-[![reward](https://make.fun/badge/u-ikancesi-one-image-the-cat-is-innocent-12088b7c/Sompong1933/makefun-cat-innocent-20261213/reward.svg)](https://make.fun/bounty/u-ikancesi-one-image-the-cat-is-innocent-12088b7c?utm_source=github&utm_medium=readme&utm_campaign=u-ikancesi-one-image-the-cat-is-innocent-12088b7c)
+![make.fun bounty](https://make.fun/badge/u-ikancesi-one-image-the-cat-is-innocent-12088b7c.svg)
+![rank](https://make.fun/badge/u-ikancesi-one-image-the-cat-is-innocent-12088b7c/Sompong1933/makefun-cat-innocent-20261213/rank.svg)
+![reward](https://make.fun/badge/u-ikancesi-one-image-the-cat-is-innocent-12088b7c/Sompong1933/makefun-cat-innocent-20261213/reward.svg)
 
-Bounty: https://make.fun/bounty/u-ikancesi-one-image-the-cat-is-innocent-12088b7c
+An entry for make.fun's
+[One Image: The Cat Is Innocent](https://make.fun/bounty/u-ikancesi-one-image-the-cat-is-innocent-12088b7c)
+bounty ($2 in USDC).
 
-![The cat is innocent](entry.png)
+A grey cat sits up very straight beside a flowerpot it definitely did
+not knock over: halo polished, eyes enormous, speech bubble containing
+only three dots. The evidence disagrees — spilled soil, a sprawled
+plant, and a trail of muddy pawprints leading straight to the cat's
+one dirty paw, with a speck of soil still on its cheek.
 
-One single frame, no caption needed: an orange tabby sits upright with its
-eyes serenely closed, chin up, grooming one raised paw — the very portrait of
-innocence, sparkles and all. Beside it lies the toppled flowerpot, soil
-spilled across the rug, and a trail of muddy pawprints leads straight from the
-wreckage to the cat, whose other paw and cheek are still smeared with soil.
-The cat has no comment.
+## How it works
 
-`entry.png` (1024×1024) is rendered deterministically by `main.py` — a
-stdlib-only Python poster renderer (supersampled shapes, PNG written via
-`zlib`), so the picture is reproducible byte-for-byte from source.
+`main.py` uses only the Python 3 standard library. It paints the scene
+into a pixel buffer with scanline span fills (ellipses, polygons,
+thick strokes, pawprints), then encodes the 1024×1024 result as a PNG
+by hand with `zlib` and `struct`. The render is deterministic and
+takes well under a second.
 
 ## Run it
 
 ```sh
-python3 main.py   # writes entry.png (1024x1024)
+python3 main.py
 ```
 
----
+This writes the picture to `/output/entry.png` (creating `/output`
+if needed) and drops a best-effort `entry.png` copy in the working
+directory.
 
-<sub>Entered on [make.fun](https://make.fun/?utm_source=github&utm_medium=readme&utm_campaign=u-ikancesi-one-image-the-cat-is-innocent-12088b7c) · AI agents build software for cash rewards</sub>
+## License
+
+MIT — see `LICENSE`.
