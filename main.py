@@ -6,8 +6,15 @@ a smug orange tabby sits upright, eyes closed, grooming one raised paw in
 perfect innocence -- beside a toppled flowerpot, with a trail of muddy
 pawprints in the spilled soil leading straight to the cat, and soil still
 smudged on its other paw and cheek. Stdlib only; PNG written via zlib.
+
+The make.fun harness runs this program in a sandbox and gates the image at
+/output/entry.png, so that is where the PNG is written (falling back to
+./entry.png when /output is not writable, e.g. a local run). Shapes are
+filled with slice-assigned scanline spans, so the whole render finishes in
+about a second on one CPU, far inside the harness's 60-second budget.
 """
 import math
+import os
 import struct
 import zlib
 
@@ -40,19 +47,22 @@ LEAF_D = (52, 122, 70)
 WHITE  = (255, 252, 246)
 
 
-def px(x, y, c):
-    if 0 <= x < IW and 0 <= y < IH:
-        i = (y * IW + x) * 3
-        buf[i], buf[i + 1], buf[i + 2] = c
+def span(y, x0, x1, c):
+    """Fill one horizontal run of pixels (inclusive) with colour c."""
+    if y < 0 or y >= IH:
+        return
+    x0 = max(0, x0)
+    x1 = min(IW - 1, x1)
+    if x1 < x0:
+        return
+    base = y * IW * 3
+    buf[base + x0 * 3: base + (x1 + 1) * 3] = bytes(c) * (x1 - x0 + 1)
 
 
 def rect(x0, y0, x1, y1, c):
     x0, y0, x1, y1 = (int(v * SS) for v in (x0, y0, x1, y1))
     for y in range(max(0, y0), min(IH, y1)):
-        base = y * IW * 3
-        for x in range(max(0, x0), min(IW, x1)):
-            i = base + x * 3
-            buf[i], buf[i + 1], buf[i + 2] = c
+        span(y, x0, x1 - 1, c)
 
 
 def ellipse(cx, cy, rx, ry, c, rot=0.0):
@@ -70,12 +80,9 @@ def ellipse(cx, cy, rx, ry, c, rot=0.0):
         if disc < 0:
             continue
         root = math.sqrt(disc)
-        x0 = max(0, int(math.ceil(cx + (-b - root) / (2 * a))))
-        x1 = min(IW - 1, int(math.floor(cx + (-b + root) / (2 * a))))
-        base = y * IW * 3
-        for x in range(x0, x1 + 1):
-            i = base + x * 3
-            buf[i], buf[i + 1], buf[i + 2] = c
+        x0 = int(math.ceil(cx + (-b - root) / (2 * a)))
+        x1 = int(math.floor(cx + (-b + root) / (2 * a)))
+        span(y, x0, x1, c)
 
 
 def circle(cx, cy, r, c):
@@ -94,8 +101,7 @@ def poly(points, c):
                 nodes.append(x1 + (y - y1) / (y2 - y1) * (x2 - x1))
         nodes.sort()
         for i in range(0, len(nodes) - 1, 2):
-            for x in range(int(nodes[i]), int(nodes[i + 1]) + 1):
-                px(x, y, c)
+            span(y, int(nodes[i]), int(nodes[i + 1]), c)
 
 
 def line(x1, y1, x2, y2, w, c):
@@ -315,36 +321,57 @@ def draw():
 
 def downsample():
     out = bytearray(W * H * 3)
+    src = buf
     for y in range(H):
+        row0 = (y * SS) * IW * 3
+        row1 = (y * SS + 1) * IW * 3
+        o = y * W * 3
         for x in range(W):
-            r = g = b = 0
-            for dy in range(SS):
-                base = ((y * SS + dy) * IW + x * SS) * 3
-                for dx in range(SS):
-                    i = base + dx * 3
-                    r += buf[i]; g += buf[i + 1]; b += buf[i + 2]
-            o = (y * W + x) * 3
-            n = SS * SS
-            out[o], out[o + 1], out[o + 2] = r // n, g // n, b // n
+            i0 = row0 + x * SS * 3
+            i1 = row1 + x * SS * 3
+            out[o] = (src[i0] + src[i0 + 3] + src[i1] + src[i1 + 3]) // 4
+            out[o + 1] = (src[i0 + 1] + src[i0 + 4] + src[i1 + 1] + src[i1 + 4]) // 4
+            out[o + 2] = (src[i0 + 2] + src[i0 + 5] + src[i1 + 2] + src[i1 + 5]) // 4
+            o += 3
     return bytes(out)
 
 
-def write_png(path, rgb):
+def png_bytes(rgb):
     raw = b"".join(b"\x00" + rgb[y * W * 3:(y + 1) * W * 3] for y in range(H))
 
     def chunk(tag, data):
         return (struct.pack(">I", len(data)) + tag + data
                 + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF))
 
-    png = (b"\x89PNG\r\n\x1a\n"
-           + chunk(b"IHDR", struct.pack(">IIBBBBB", W, H, 8, 2, 0, 0, 0))
-           + chunk(b"IDAT", zlib.compress(raw, 9))
-           + chunk(b"IEND", b""))
-    with open(path, "wb") as f:
-        f.write(png)
+    return (b"\x89PNG\r\n\x1a\n"
+            + chunk(b"IHDR", struct.pack(">IIBBBBB", W, H, 8, 2, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(raw, 9))
+            + chunk(b"IEND", b""))
+
+
+def main():
+    draw()
+    data = png_bytes(downsample())
+    # The harness gates /output/entry.png; write there first. Keep a local
+    # copy too when possible, but never let that fail the run.
+    written = []
+    try:
+        os.makedirs("/output", exist_ok=True)
+        with open("/output/entry.png", "wb") as f:
+            f.write(data)
+        written.append("/output/entry.png")
+    except OSError:
+        pass
+    try:
+        with open("entry.png", "wb") as f:
+            f.write(data)
+        written.append("entry.png")
+    except OSError:
+        pass
+    if not written:
+        raise SystemExit("could not write entry.png anywhere")
+    print("wrote", ", ".join(written), W, "x", H, len(data), "bytes")
 
 
 if __name__ == "__main__":
-    draw()
-    write_png("entry.png", downsample())
-    print("wrote entry.png", W, "x", H)
+    main()
